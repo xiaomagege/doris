@@ -145,35 +145,27 @@ public class JdbcOracleClient extends JdbcClient {
              *    In this case, doris can not determine p and s, so doris can not determine data type.
              */
             case "NUMBER":
-                int precision = fieldSchema.getColumnSize().orElse(0);
-                int scale = fieldSchema.getDecimalDigits().orElse(0);
-                if (scale <= 0) {
-                    precision -= scale;
-                    if (precision < 3) {
-                        return Type.TINYINT;
-                    } else if (precision < 5) {
-                        return Type.SMALLINT;
-                    } else if (precision < 10) {
-                        return Type.INT;
-                    } else if (precision < 19) {
-                        return Type.BIGINT;
-                    } else if (precision < 39) {
-                        // LARGEINT supports up to 38 numbers.
-                        return Type.LARGEINT;
-                    } else {
-                        return ScalarType.createStringType();
-                    }
-                }
-                // scale > 0
-                if (precision < scale) {
-                    precision = scale;
-                }
-                return createDecimalOrStringType(precision, scale);
+            case "DECIMAL":
+            case "DEC":
+            case "NUMERIC":
+                return toDorisDecimalOrIntegralType(fieldSchema);
+            case "INT":
+            case "INTEGER":
+                return Type.INT;
+            case "SMALLINT":
+                return Type.SMALLINT;
+            case "TINYINT":
+                return Type.TINYINT;
+            case "BIGINT":
+                return Type.BIGINT;
             case "FLOAT":
+            case "REAL":
+            case "DOUBLE":
                 return Type.DOUBLE;
             case "DATE":
                 // can save date and time with second precision
                 return ScalarType.createDatetimeV2Type(0);
+            case "VARCHAR":
             case "VARCHAR2":
             case "NVARCHAR2":
             case "CHAR":
@@ -192,5 +184,36 @@ public class JdbcOracleClient extends JdbcClient {
             default:
                 return Type.UNSUPPORTED;
         }
+    }
+
+    private Type toDorisDecimalOrIntegralType(JdbcFieldSchema fieldSchema) {
+        int precision = fieldSchema.getColumnSize().orElse(0);
+        int scale = fieldSchema.getDecimalDigits().orElse(0);
+        if (scale <= 0) {
+            // Some Oracle-compatible databases report integral columns as DECIMAL/NUMERIC
+            // without a reliable precision. In that case, use BIGINT as a safe default.
+            if (precision <= 0) {
+                return Type.BIGINT;
+            }
+            precision -= scale;
+            if (precision < 3) {
+                return Type.TINYINT;
+            } else if (precision < 5) {
+                return Type.SMALLINT;
+            } else if (precision < 10) {
+                return Type.INT;
+            } else if (precision < 19) {
+                return Type.BIGINT;
+            } else if (precision < 39) {
+                // LARGEINT supports up to 38 numbers.
+                return Type.LARGEINT;
+            } else {
+                return ScalarType.createStringType();
+            }
+        }
+        if (precision < scale) {
+            precision = scale;
+        }
+        return createDecimalOrStringType(precision, scale);
     }
 }
