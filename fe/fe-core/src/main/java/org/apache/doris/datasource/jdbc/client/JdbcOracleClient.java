@@ -163,6 +163,7 @@ public class JdbcOracleClient extends JdbcClient {
             case "DOUBLE":
                 return Type.DOUBLE;
             case "DATE":
+            case "DATETIME":
                 // can save date and time with second precision
                 return ScalarType.createDatetimeV2Type(0);
             case "VARCHAR":
